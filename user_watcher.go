@@ -68,8 +68,8 @@ type UserWatcher struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 
-	cacheMu  sync.Mutex // guards dmCache (separate from mu to avoid lock-ordering with ReloadConfig)
-	dmCache  *ConfigDMCache
+	cacheMu sync.Mutex // guards dmCache (separate from mu to avoid lock-ordering with ReloadConfig)
+	dmCache *ConfigDMCache
 
 	reloadFn func(npub string) error // registry.Reload; may be nil in tests
 
