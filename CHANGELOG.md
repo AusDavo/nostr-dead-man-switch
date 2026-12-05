@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Config shape and routes are unchanged. Two behaviour changes: a nostr_event
+with no relays now publishes to the user or host relays when the switch fires,
+and the test button no longer publishes a pre-signed event.
+
+### Added
+
+- **Signer wizard for pre-signed events.** The nostr_event card on
+  `/admin/config` signs a kind 1 or kind 30023 event with the NIP-07
+  extension, refuses a key that is not the signed-in npub, and shows the
+  signed date. "Paste signed JSON instead" keeps the raw box. (#31)
+
+### Changed
+
+- **Relay fallback.** nostr_event uses the action relays, then the user's,
+  then the host's, like nostr_note and nostr_dm. This also applies in legacy
+  mode. (#31)
+- **Check event.** The test button for nostr_event verifies the signature and
+  that relays resolve, and publishes nothing. (#31)
+- **Save-time check.** A save that changes a nostr_event's event_json to
+  something that does not verify returns 400. Untouched values save as
+  before. (#31)
+- **Dashboard warnings.** A stored nostr_event that does not verify, or that
+  is signed by another key, shows under Configuration Issues. (#31)
+
 ## [0.2.7] — 2026-11-17
 
 Hardening release. No config or API changes.
