@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-06
 
 Config shape and routes are unchanged. Two behaviour changes: a nostr_event
 with no relays now publishes to the user or host relays when the switch fires,
@@ -16,6 +16,11 @@ and the test button no longer publishes a pre-signed event.
   `/admin/config` signs a kind 1 or kind 30023 event with the NIP-07
   extension, refuses a key that is not the signed-in npub, and shows the
   signed date. "Paste signed JSON instead" keeps the raw box. (#31)
+- **Enrollment steps on an empty federation host.** With nobody enrolled,
+  the public status page explains how to enroll the first user, leading
+  with `admin_npub`. With users enrolled but no watcher running, it says
+  how many are enrolled and points to `/admin/watcher`. (#23)
+- **gofmt check in CI.** A PR now fails if `gofmt -l .` prints anything. (#38)
 
 ### Changed
 
@@ -29,6 +34,11 @@ and the test button no longer publishes a pre-signed event.
   before. (#31)
 - **Dashboard warnings.** A stored nostr_event that does not verify, or that
   is signed by another key, shows under Configuration Issues. (#31)
+- **Clearer admin buttons.** "Grant access", "Revoke access", "Revoke code",
+  "Remove action", "Copy nsec" and "Back to admin", and "watcher key"
+  everywhere in place of "bot key". The test button reads "Send test
+  action" and asks for confirmation, naming what that action will really
+  send. Revoking an invite code also asks first. (#20)
 
 ## [0.2.7] — 2026-11-17
 
