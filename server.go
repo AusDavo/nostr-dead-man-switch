@@ -627,12 +627,17 @@ func (d *DeadManSwitch) handleAdminConfigPost(w http.ResponseWriter, r *http.Req
 	// overwriting them with the placeholder. Matching is by action index +
 	// config key, so reordering actions will invalidate the merge — the UI
 	// must ask the user to re-enter secrets in that case.
-	mergeSecretMasks(&uc, watcher.Config())
+	stored := watcher.Config()
+	mergeSecretMasks(&uc, stored)
 	// Validate early so we can return 400 on obvious errors. PublishConfigDM
 	// re-validates once it has assigned a monotonic UpdatedAt; this sentinel
 	// value is replaced before the real validation.
 	uc.UpdatedAt = time.Now()
 	if err := uc.Validate(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := changedNostrEventError(&uc, stored); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

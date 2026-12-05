@@ -5,7 +5,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -40,6 +39,8 @@ var errUnknownActionType = fmt.Errorf("unknown action type")
 // executeAction dispatches a single action by type. Shared between the
 // trigger path (ExecuteActions) and the /admin/config/test-action handler
 // so both produce identical side-effects for a given (type, config) pair.
+// The exception is nostr_event: the test-action handler dry-runs it through
+// prepareNostrEvent and never calls this.
 // Does not log the config map — keep secrets out of logs.
 func executeAction(ctx context.Context, actionType string, config map[string]any,
 	host *HostConfig, uc *UserConfig, watcherPrivHex, watcherPubHex string) error {
@@ -53,7 +54,7 @@ func executeAction(ctx context.Context, actionType string, config map[string]any
 	case "nostr_dm":
 		return executeNostrDM(ctx, host, uc, watcherPrivHex, watcherPubHex, config)
 	case "nostr_event":
-		return executeNostrEvent(ctx, config)
+		return executeNostrEvent(ctx, host, uc, config)
 	default:
 		return errUnknownActionType
 	}
@@ -215,30 +216,11 @@ func executeNostrDM(ctx context.Context, host *HostConfig, uc *UserConfig,
 	return publishToRelays(ctx, resolveRelays(host, uc, config), ev)
 }
 
-func executeNostrEvent(ctx context.Context, config map[string]any) error {
-	eventJSON := getString(config, "event_json")
-
-	var ev nostr.Event
-	if err := json.Unmarshal([]byte(eventJSON), &ev); err != nil {
-		return fmt.Errorf("parsing pre-signed event: %w", err)
+func executeNostrEvent(ctx context.Context, host *HostConfig, uc *UserConfig, config map[string]any) error {
+	ev, relays, err := prepareNostrEvent(host, uc, config)
+	if err != nil {
+		return err
 	}
-
-	ok, err := ev.CheckSignature()
-	if err != nil || !ok {
-		return fmt.Errorf("invalid signature on pre-signed event")
-	}
-
-	relays := []string{}
-	if r, ok := config["relays"].([]any); ok {
-		relays = make([]string, len(r))
-		for i, v := range r {
-			relays[i] = fmt.Sprint(v)
-		}
-	}
-	if len(relays) == 0 {
-		return fmt.Errorf("nostr_event action requires relays in config")
-	}
-
 	return publishToRelays(ctx, relays, ev)
 }
 
