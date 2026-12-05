@@ -399,6 +399,9 @@ In federation mode, enrolled users generate or import their watcher nsec from `/
 - [x] ~~**v0.1.0 release gate**~~ — CI, multi-arch GHCR image, versioned binary, CHANGELOG, schema versioning. See [CHANGELOG.md](CHANGELOG.md).
 - [x] ~~[Re-arm from the admin UI](https://github.com/AusDavo/nostr-dead-man-switch/issues/14)~~ — shipped in v0.1.1.
 - [x] ~~[Whitelist gating v1](https://github.com/AusDavo/nostr-dead-man-switch/issues/15)~~ — in-UI invite codes, `admin_npub` auto-enroll, `/admin/signup` redemption, and an `/admin/roster` admin UI. Shipped in v0.2.0–v0.2.2. Enrollment is now terminal-free.
+- [x] ~~Webhook HMAC signing~~ (v0.2.5).
+- [x] ~~[Button-copy pass](https://github.com/AusDavo/nostr-dead-man-switch/issues/20), [federation empty state](https://github.com/AusDavo/nostr-dead-man-switch/issues/23) and operations docs~~ (v0.2.x to v0.3.0).
+- [x] ~~[Signer wizard for pre-signed events](https://github.com/AusDavo/nostr-dead-man-switch/issues/31)~~ (v0.3.0). Sign with a NIP-07 extension on `/admin/config`, and "Check event" verifies without publishing.
 
 ### v0.2 — Operator onramp
 
@@ -408,9 +411,7 @@ The functional onramp shipped with whitelist gating v1 (above) — a host can no
 
 **Presentation polish (do first):**
 
-- [Design refresh + button-copy pass](https://github.com/AusDavo/nostr-dead-man-switch/issues/20) — bring the whole admin/auth surface to an "impeccable" finish.
-- Federation empty-state redesign: zero tenants → enrollment CTA instead of "Watchers: 0".
-- Docs: Tor + SMTP gotcha on Start9, backup file checklist, surface `--reset-session` + `/health` under an Operations heading.
+- [Mobile polish](https://github.com/AusDavo/nostr-dead-man-switch/issues/53): the `/admin` nav overflows at 390px.
 
 **Marketplace packaging (gated behind the polish pass):**
 
@@ -423,7 +424,6 @@ The pre-signed `nostr_event` action is the most philosophically Nostr feature an
 
 - "Obituary" multi-event template — guided flow producing a kind-1 announcement plus a kind-30023 long-form with instructions.
 - Action ordering + per-action retry policy (`after: <id>`, `retries: N`).
-- Webhook HMAC signing so receivers can verify it's really your switch firing.
 
 ### v0.4 — Federation v2
 
