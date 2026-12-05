@@ -12,14 +12,14 @@ import (
 
 func TestDurationUnmarshalJSONForms(t *testing.T) {
 	cases := map[string]time.Duration{
-		`"1h"`:      time.Hour,
-		`"30m"`:     30 * time.Minute,
-		`"1h30m"`:   90 * time.Minute,
-		`"2d"`:      48 * time.Hour,
-		`"1w"`:      7 * 24 * time.Hour,
-		`"1h0m0s"`:  time.Hour,
-		`"0s"`:      0,
-		`"500ms"`:   500 * time.Millisecond,
+		`"1h"`:     time.Hour,
+		`"30m"`:    30 * time.Minute,
+		`"1h30m"`:  90 * time.Minute,
+		`"2d"`:     48 * time.Hour,
+		`"1w"`:     7 * 24 * time.Hour,
+		`"1h0m0s"`: time.Hour,
+		`"0s"`:     0,
+		`"500ms"`:  500 * time.Millisecond,
 	}
 	for raw, want := range cases {
 		var d Duration
@@ -158,8 +158,10 @@ func TestUserConfigValidate(t *testing.T) {
 	}
 
 	mutators := map[string]func(*UserConfig){
-		"empty subject":          func(c *UserConfig) { c.SubjectNpub = "" },
-		"hex subject":            func(c *UserConfig) { c.SubjectNpub = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d" },
+		"empty subject": func(c *UserConfig) { c.SubjectNpub = "" },
+		"hex subject": func(c *UserConfig) {
+			c.SubjectNpub = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d"
+		},
 		"zero silence":           func(c *UserConfig) { c.SilenceThreshold = Duration{} },
 		"negative warning count": func(c *UserConfig) { c.WarningCount = -1 },
 		"warning without interval": func(c *UserConfig) {

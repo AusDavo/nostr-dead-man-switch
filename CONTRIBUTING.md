@@ -9,9 +9,10 @@ Before opening a PR, make sure it passes the same checks CI runs:
 ```sh
 go vet ./...
 go test ./...
+gofmt -l .   # must print nothing
 ```
 
-Both must be clean. CI runs them on every push and won't merge a red PR — that gate is author-agnostic, which is exactly why it works whether the contribution came from a person or a bot.
+All three must be clean. CI runs them on every push and won't merge a red PR — that gate is author-agnostic, which is exactly why it works whether the contribution came from a person or a bot.
 
 A few things that make a PR easy to merge:
 
