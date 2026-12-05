@@ -470,6 +470,16 @@ the legacy single-switch mode regardless of `watch_pubkey`.
 ./nostr-deadman --whitelist-remove npub1...
 ```
 
+Under Docker Compose, run the same flags inside the container, then restart so the running process picks up the change:
+
+```bash
+docker compose exec deadman nostr-deadman -config /data/config.yaml --grant-free npub1...
+docker compose exec deadman nostr-deadman -config /data/config.yaml --generate-invite
+docker compose restart deadman
+```
+
+Or skip the CLI: set `admin_npub` in `config.yaml`, restart, and manage access from `/admin/roster`.
+
 Once enrolled, a user signs in at `/login` with their NIP-07 extension,
 bootstraps a watcher nsec at `/admin/watcher`, and edits their config
 at `/admin/config`. Saves are published as NIP-44 self-DMs signed by
