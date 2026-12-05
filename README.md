@@ -470,7 +470,7 @@ the legacy single-switch mode regardless of `watch_pubkey`.
 ./nostr-deadman --whitelist-remove npub1...
 ```
 
-Under Docker Compose, run the same flags inside the container, then restart so the running process picks up the change:
+Under Docker Compose, run the CLI inside the container, then restart so the running process picks up the change:
 
 ```bash
 docker compose exec deadman nostr-deadman -config /data/config.yaml --grant-free npub1...
