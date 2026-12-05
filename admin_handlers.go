@@ -843,7 +843,7 @@ var watcherSetupTemplate = template.Must(template.New("watcherSetup").Parse(`<!D
   <div class="card">
     <div class="card-title">Watcher pubkey (safe to share)</div>
     <div class="muted">
-      This is the bot that will sign warning DMs and the final trigger event. Follow or subscribe to this npub in your Nostr client so its DMs and notes actually reach you.
+      This is the watcher key that signs warning DMs and the final trigger event. Follow or subscribe to this npub in your Nostr client so its DMs and notes actually reach you.
     </div>
     {{if .WatcherNpub}}
     <div class="pub" id="watcher-npub">{{.WatcherNpub}}</div>
@@ -857,7 +857,7 @@ var watcherSetupTemplate = template.Must(template.New("watcherSetup").Parse(`<!D
   <div class="card">
     <div class="card-title">Reveal watcher nsec</div>
     <div class="muted">
-      Export the sealed bot key as an nsec — useful if you want to mirror this watcher on another service or back it up offline. You'll need to sign a fresh challenge with your Nostr extension to confirm it's really you.
+      Export the sealed watcher key as an nsec — useful if you want to mirror this watcher on another service or back it up offline. You'll need to sign a fresh challenge with your Nostr extension to confirm it's really you.
     </div>
     <div class="reveal-row">
       <button type="button" id="reveal-btn" class="ghost" data-csrf="{{.CSRF}}">Reveal nsec</button>
@@ -867,28 +867,28 @@ var watcherSetupTemplate = template.Must(template.New("watcherSetup").Parse(`<!D
     <div class="reveal-err" id="reveal-err"></div>
   </div>
   <div class="actions">
-    <a class="btn" href="/admin">Go to admin</a>
+    <a class="btn" href="/admin">Back to admin</a>
     <a class="btn" href="/admin/config">Configuration</a>
   </div>
   {{else}}
   <p class="lead">
-    Before your switch can monitor you, it needs a bot key that will sign warning DMs and the final triggered event. Generate a new one in-browser or paste an existing nsec.
+    Before your switch can monitor you, it needs a watcher key that will sign warning DMs and the final triggered event. Generate a new one in-browser or paste an existing nsec.
   </p>
   <div class="alert-danger">
     <strong>Heads up.</strong> A generated nsec is displayed exactly once. Copy it into a password manager before leaving the next screen — we cannot recover it.
   </div>
   <div class="card">
-    <div class="card-title">Generate a new bot key</div>
+    <div class="card-title">Generate a new watcher key</div>
     <div class="muted">Creates a fresh nsec and shows it once. After that it's sealed at rest with the server's store key.</div>
     <form method="POST" action="/admin/watcher/generate">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <label class="consent"><input type="checkbox" required> I understand this nsec will be shown once and cannot be recovered.</label>
-      <button type="submit" class="primary">Generate bot key</button>
+      <button type="submit" class="primary">Generate watcher key</button>
     </form>
   </div>
   <div class="card">
     <div class="card-title">Import an existing nsec</div>
-    <div class="muted">Useful if you already have a bot key or are migrating from another host.</div>
+    <div class="muted">Useful if you already have a watcher key or are migrating from another host.</div>
     <form method="POST" action="/admin/watcher/import">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <textarea name="nsec" placeholder="nsec1..." required spellcheck="false"></textarea>
@@ -983,17 +983,17 @@ var watcherGeneratedTemplate = template.Must(template.New("watcherGenerated").Pa
 </head>
 <body>
 <div class="container">
-  <h1>Your new bot nsec</h1>
+  <h1>Your new watcher nsec</h1>
   <div class="alert-danger">
     <strong>Copy this now.</strong> This is the only time we will show your nsec. Paste it into a password manager before clicking continue. If you lose it you'll need to rotate the watcher key.
   </div>
   <div class="card">
     <div class="card-title">Private key (nsec)</div>
     <pre class="secret" id="nsec">{{.Nsec}}</pre>
-    <button class="copy" type="button" onclick="copyNsec()">Copy to clipboard</button>
+    <button class="copy" type="button" onclick="copyNsec()">Copy nsec</button>
   </div>
   <div class="card">
-    <div class="card-title">Bot pubkey (safe to share)</div>
+    <div class="card-title">Watcher pubkey (safe to share)</div>
     <div class="pub">{{.Pubnpub}}</div>
   </div>
   <div class="actions">
@@ -1345,8 +1345,8 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
           <option value="nostr_event">Nostr event</option>
         </select>
         <div class="spacer"></div>
-        <button type="button" class="secondary action-test">Test fire</button>
-        <button type="button" class="danger action-remove">Remove</button>
+        <button type="button" class="secondary action-test">Send test action</button>
+        <button type="button" class="danger action-remove">Remove action</button>
       </div>
       <div class="action-msg msg"></div>
       <div class="type-fields type-email">
@@ -1572,17 +1572,36 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
     return out;
   }
 
+  // What "Send test action" really does, by action type. The test runs the
+  // same code as a real trigger, so each line names the real effect.
+  // An empty string means no confirm.
+  const TEST_CONFIRM = {
+    email: c => 'Send this email to ' + (c.to || 'the configured recipient') + ' now? It is the real subject and body, not a sample.',
+    webhook: c => 'Send a real ' + (c.method || 'POST') + ' request to ' + (c.url || 'the configured URL') + ' now? The receiver cannot tell it from a real trigger.',
+    nostr_note: c => 'Publish this note publicly from your watcher key now? It goes to relays as written and cannot be recalled.',
+    nostr_dm: c => 'Send this encrypted DM to ' + (c.to_npub || 'the configured recipient') + ' now? They get the real message, sent from your watcher key.',
+    // #31 replaces this entry
+    nostr_event: c => 'Publish this pre-signed event to its relays now? It goes out under the key that signed it and cannot be recalled.',
+  };
+
+  function testConfirmFor(type, cfg) {
+    const f = TEST_CONFIRM[type];
+    return f ? f(cfg || {}) : 'Run this action now? It really fires, it is not a simulation.';
+  }
+
   async function testAction(node) {
     const nodes = Array.from(document.querySelectorAll('#actions-list .action'));
     const index = nodes.indexOf(node);
     const msg = node.querySelector('.action-msg');
     const btn = node.querySelector('.action-test');
     const payload = collectOne(node);
+    const question = testConfirmFor(payload.type, payload.config);
+    if (question && !confirm(question)) return;
     msg.className = 'action-msg msg';
     msg.textContent = '';
     btn.disabled = true;
     const prev = btn.textContent;
-    btn.textContent = 'Testing…';
+    btn.textContent = 'Sending…';
     try {
       const r = await fetch('/admin/config/test-action', {
         method: 'POST',

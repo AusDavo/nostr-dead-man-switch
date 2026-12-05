@@ -42,6 +42,7 @@ Scale leans on serif size + the serif/mono/sans split for hierarchy, not weight 
 - **Masthead** — serif page title + a mono sub-line, separated from the body by a 3px **double rule** (`border-bottom: 3px double var(--ink)`), the way an official document opens. The status stamp sits top-right.
 - **Status stamp** — bordered box (1.5px solid in the state color), state color text + dot, mono uppercase, rotated ~-1.5deg so it reads as stamped onto the sheet. The single most prominent state indicator. TRIGGERED = red stamp, the deliberately arresting moment.
 - **Section** — a titled block separated by 1px `--rule` hairlines. No cards, never nested. Section label is small mono uppercase in `--ink-muted`.
+- **Warning banner.** The amber `.warn-banner` (configuration issues on the admin dashboards) is the one allowed inset block: a single bordered box with a faint amber fill and unboxed rows inside. Nothing nests inside it.
 - **Timer figures** — two large serif numbers (silent-for / triggers-in) in a 2-col grid, the visual anchor of the status sheet.
 - **Dotted-leader row** — label (`--ink-muted`) … dotted leader … value (mono), like a line item in an invoice or a table of contents. The default key/value affordance.
 - **Relay / list row** — state dot + mono URL; down relays drop to `--ink-muted`.
