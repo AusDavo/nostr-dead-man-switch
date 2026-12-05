@@ -308,7 +308,7 @@ var rosterTemplate = template.Must(template.New("roster").Parse(`<!DOCTYPE html>
           <form class="inline" method="POST" action="/admin/roster/revoke" onsubmit="return confirm('Revoke {{.FullNpub}}? This stops the watcher and deletes their stored config and key.');">
             <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
             <input type="hidden" name="npub" value="{{.FullNpub}}">
-            <button type="submit" class="danger">Revoke</button>
+            <button type="submit" class="danger">Revoke access</button>
           </form>
         </td>
       </tr>
@@ -326,7 +326,7 @@ var rosterTemplate = template.Must(template.New("roster").Parse(`<!DOCTYPE html>
     <form class="inline" method="POST" action="/admin/roster/grant">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="text" name="npub" placeholder="npub1…" spellcheck="false" required>
-      <button type="submit" class="primary">Grant</button>
+      <button type="submit" class="primary">Grant access</button>
     </form>
   </div>
 
@@ -351,10 +351,10 @@ var rosterTemplate = template.Must(template.New("roster").Parse(`<!DOCTYPE html>
           {{if eq .State "available"}}
           <div class="inline">
             <button type="button" class="ghost" data-link="{{$.BaseURL}}/admin/signup?code={{.Code}}" onclick="copyText(this.dataset.link, this)">Copy link</button>
-            <form class="inline" method="POST" action="/admin/roster/invite/revoke">
+            <form class="inline" method="POST" action="/admin/roster/invite/revoke" onsubmit="return confirm('Revoke code {{.Code}}? It can no longer be redeemed.');">
               <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
               <input type="hidden" name="code" value="{{.Code}}">
-              <button type="submit" class="danger">Revoke</button>
+              <button type="submit" class="danger">Revoke code</button>
             </form>
           </div>
           {{end}}
