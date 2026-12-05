@@ -291,7 +291,11 @@ Sends a NIP-04 encrypted DM from the bot's npub to a single recipient. Only the 
 
 Sign an event with your own nsec ahead of time — the bot just publishes it. It appears as your post, not the bot's. The bot never sees your private key.
 
-Create one with [nak](https://github.com/fiatjaf/nak) or any nostr signing tool:
+**In the dashboard (federation mode).** Open `/admin/config`, add a Nostr event action, pick a short note (kind 1) or a long-form article (kind 30023), write the content and click Sign trigger event. Your NIP-07 extension signs it, and the nsec stays in the extension. The extension's active key must be the npub you signed in with, or the wizard refuses to store the event. The event carries the date it was signed, not the date the switch fires. Re-sign replaces it. "Check event" verifies the signature and that relays resolve, and reports "Valid, not published". It never sends anything to relays.
+
+Relays are optional. Leave them empty and the action uses your relays, then the host's.
+
+**With nak, or for legacy mode and other kinds.** The "Paste signed JSON instead" link reveals the raw JSON box. Pasted events of any kind save and fire as before. Create one with [nak](https://github.com/fiatjaf/nak) or any nostr signing tool:
 ```bash
 echo '{"kind":1,"content":"If you are reading this, my dead mans switch has activated."}' | nak event --sec nsec1...
 ```
@@ -417,7 +421,6 @@ The functional onramp shipped with whitelist gating v1 (above) — a host can no
 
 The pre-signed `nostr_event` action is the most philosophically Nostr feature and currently the most hidden. This milestone makes it the showcase.
 
-- In-UI signer wizard for pre-signed events — reuse NIP-07 sign-in to sign the trigger event in-place, no `nak` step.
 - "Obituary" multi-event template — guided flow producing a kind-1 announcement plus a kind-30023 long-form with instructions.
 - Action ordering + per-action retry policy (`after: <id>`, `retries: N`).
 - Webhook HMAC signing so receivers can verify it's really your switch firing.

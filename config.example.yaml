@@ -265,6 +265,8 @@ actions:
   #   2. Paste the full JSON below (the entire signed event)
   #   3. The bot verifies the signature before publishing
   #
+  # relays is optional and falls back to the top-level relays.
+  #
   # - type: nostr_event
   #   config:
   #     event_json: '{"id":"...","pubkey":"...","created_at":0,"kind":1,"tags":[],"content":"If you are reading this, my dead man'\''s switch has activated. I have been unreachable for over 30 days.","sig":"..."}'

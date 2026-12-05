@@ -111,13 +111,13 @@ func TestConfigTestActionLabelAndConfirm(t *testing.T) {
 		`action-remove">Remove action</button>`,
 		`TEST_CONFIRM`,
 		`testConfirmFor(payload.type, payload.config)`,
-		`'Sending…'`,
+		`'Checking…' : 'Sending…'`,
 		`Send this email to `,
 		` request to `,
 		`Publish this note publicly from your watcher key now?`,
 		`Send this encrypted DM to `,
-		// #31 replaces this entry
-		`Publish this pre-signed event to its relays now?`,
+		// nostr_event's test is a dry run (Check event), so it has no confirm
+		`nostr_event: () => ''`,
 		// selectors and route unchanged
 		`querySelector('.action-test')`,
 		`querySelector('.action-remove')`,
@@ -127,5 +127,6 @@ func TestConfigTestActionLabelAndConfirm(t *testing.T) {
 		`Test fire`,
 		`>Remove</button>`,
 		`'Testing…'`,
+		`Publish this pre-signed event to its relays now?`,
 	})
 }

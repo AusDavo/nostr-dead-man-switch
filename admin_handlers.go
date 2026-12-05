@@ -668,6 +668,7 @@ func userConfigWarnings(uc *UserConfig) []configWarning {
 		})
 	}
 	out = append(out, actionWarnings(uc.Actions, "your config")...)
+	out = append(out, nostrEventWarnings(uc)...)
 	return out
 }
 
@@ -1016,6 +1017,7 @@ function copyNsec(){
 type adminConfigData struct {
 	Npub       string
 	FullNpub   string
+	SubjectHex string
 	CSRF       string
 	Initial    template.JS
 	HostRelays template.JS
@@ -1064,6 +1066,7 @@ func (d *DeadManSwitch) handleAdminConfigGet(w http.ResponseWriter, r *http.Requ
 	data := adminConfigData{
 		Npub:       truncateMiddle(npub, 24),
 		FullNpub:   npub,
+		SubjectHex: pubkey,
 		CSRF:       d.sessions.issueCSRFToken(pubkey),
 		Initial:    template.JS(initialBytes),
 		HostRelays: template.JS(hostBytes),
@@ -1084,7 +1087,8 @@ type testActionResponse struct {
 }
 
 // handleAdminConfigTestAction fires a single action once and reports the
-// result inline. Federation-mode only, CSRF-required, per-pubkey cooldown.
+// result inline. The nostr_event type is a dry run: it checks the signature
+// and relays and publishes nothing. Federation-mode only, CSRF-required, per-pubkey cooldown.
 // On executor failure the response is HTTP 200 with {ok:false,error:...}
 // so the client can render the message inline; 4xx/5xx codes are reserved
 // for structural problems (bad JSON, missing session, etc).
@@ -1140,9 +1144,22 @@ func (d *DeadManSwitch) handleAdminConfigTestAction(w http.ResponseWriter, r *ht
 		mergeSecretMap(body.Config, stored.Actions[body.Index].Config)
 	}
 
+	host := d.registry.Host()
+	if body.Type == "nostr_event" {
+		// Dry run: verify the signature and that relays resolve. Nothing
+		// is published.
+		_, _, perr := prepareNostrEvent(host, stored, body.Config)
+		w.Header().Set("Content-Type", "application/json")
+		resp := testActionResponse{Ok: perr == nil}
+		if perr != nil {
+			resp.Error = perr.Error()
+		}
+		json.NewEncoder(w).Encode(resp)
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	host := d.registry.Host()
 	exec := d.execActionFn
 	if exec == nil {
 		exec = executeAction
@@ -1222,6 +1239,12 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
   .action-head .action-index { font-size: var(--text-xs); color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.08em; }
   .action-head .spacer { flex: 1; }
   .type-fields { display: none; }
+  .type-nostr_event [hidden] { display: none !important; }
+  .type-nostr_event textarea[data-k="event_json"] { word-break: break-all; }
+  .ev-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+  .ev-signed { margin-bottom: 0.5rem; }
+  .ev-summary { font-size: var(--text-sm); overflow-wrap: anywhere; margin: 0 0 0.25rem; }
+  .ev-hint { margin: 0.2rem 0 0; font-size: 0.7rem; }
   .msg { font-size: var(--text-sm); padding: 0.6rem 0.75rem; border-radius: 3px; margin-bottom: 1rem; display: none; white-space: pre-wrap; }
   .msg.err { display: block; background: rgba(156,36,28,0.08); border: 1px solid rgba(156,36,28,0.4); color: var(--red); }
   .msg.ok { display: block; background: rgba(47,107,58,0.08); border: 1px solid rgba(47,107,58,0.4); color: var(--green); }
@@ -1384,12 +1407,47 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
         <label><span class="k">Content</span><textarea data-k="content" placeholder="Private message for this recipient only."></textarea></label>
       </div>
       <div class="type-fields type-nostr_event">
-        <label>
+        <div class="ev-form">
+          <label>
+            <span class="k">Kind</span>
+            <select class="ev-kind">
+              <option value="1">Short note (kind 1)</option>
+              <option value="30023">Long-form article (kind 30023)</option>
+            </select>
+          </label>
+          <div class="ev-30023 grid-2" hidden>
+            <label>
+              <span class="k">Identifier</span>
+              <input class="ev-d" placeholder="last-words">
+              <div class="muted ev-hint">The d tag. Re-signing with the same identifier replaces the article on relays.</div>
+            </label>
+            <label><span class="k">Title (optional)</span><input class="ev-title"></label>
+          </div>
+          <label><span class="k">Content</span><textarea class="ev-content" placeholder="If you're reading this, I'm overdue. Here's what I wanted known…"></textarea></label>
+          <label><span class="k">Extra tags (optional, JSON array)</span><input class="ev-tags" placeholder='[["t","deadman"]]'></label>
+          <div class="ev-buttons">
+            <button type="button" class="secondary ev-sign">Sign trigger event</button>
+            <button type="button" class="dur-toggle ev-cancel" hidden>Cancel</button>
+          </div>
+        </div>
+        <div class="ev-signed" hidden>
+          <div class="ev-summary"></div>
+          <div class="muted ev-date"></div>
+          <div class="muted ev-foreign" hidden>Signed by a different key than your npub.</div>
+          <div class="ev-buttons"><button type="button" class="secondary ev-resign">Re-sign</button></div>
+        </div>
+        <label class="ev-json" hidden>
           <span class="k">Signed event JSON</span>
-          <textarea data-k="event_json" placeholder='{"id":"...","sig":"...","pubkey":"...","kind":1,"content":"...","tags":[],"created_at":0}'></textarea>
-          <div class="muted" style="margin:0.2rem 0 0;font-size:0.7rem">Pre-sign with <code>nak event --sec nsec1…</code> and paste the full JSON here.</div>
+          <textarea data-k="event_json" spellcheck="false" placeholder='{"id":"...","sig":"...","pubkey":"...","kind":1,"content":"...","tags":[],"created_at":0}'></textarea>
+          <div class="muted ev-hint ev-paste-hint" hidden>Sign with <code>nak event --sec nsec1…</code> or any Nostr tool and paste the full JSON.</div>
         </label>
-        <label><span class="k">Relays (comma-separated, optional)</span><input data-k="relays" placeholder="wss://relay.damus.io, wss://nos.lol"></label>
+        <div class="ev-msg msg"></div>
+        <div><button type="button" class="dur-toggle ev-paste-toggle">Paste signed JSON instead</button></div>
+        <label>
+          <span class="k">Relays (comma-separated)</span>
+          <input data-k="relays" placeholder="wss://relay.damus.io, wss://nos.lol">
+          <div class="muted ev-hint">Leave empty to use your relays, then the host's.</div>
+        </label>
       </div>
     </div>
   </template>
@@ -1397,6 +1455,7 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
 <script>
   const csrf = "{{.CSRF}}";
   const subjectNpub = "{{.FullNpub}}";
+  const subjectHex = "{{.SubjectHex}}";
   const initial = {{.Initial}};
   const hostRelays = {{.HostRelays}};
   const MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
@@ -1492,13 +1551,18 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
     nostr_event: {},
   };
 
-  function addAction(a) {
+  function addAction(a, fresh) {
     const tpl = $('action-template').content.firstElementChild.cloneNode(true);
     const sel = tpl.querySelector('.action-type');
     const type = a && a.type ? a.type : 'email';
     sel.value = type;
+    const testBtn = tpl.querySelector('.action-test');
+    testBtn.dataset.label = testBtn.textContent;
     updateTypeVisibility(tpl);
-    sel.addEventListener('change', () => updateTypeVisibility(tpl));
+    sel.addEventListener('change', () => {
+      updateTypeVisibility(tpl);
+      if (sel.value === 'nostr_event') prefillEventRelays(tpl);
+    });
     tpl.querySelector('.action-remove').addEventListener('click', () => {
       tpl.remove();
       renumber();
@@ -1524,8 +1588,142 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
         }
       }
     });
+    initEventWizard(tpl, cfg);
+    if (fresh && type === 'nostr_event') prefillEventRelays(tpl);
     $('actions-list').append(tpl);
     renumber();
+  }
+
+  // prefillEventRelays shows the relays a nostr_event would use when its own
+  // list is empty: the user's relays, then the host's. Only a fresh card with
+  // no event and an empty relays input is touched.
+  function prefillEventRelays(node) {
+    const input = node.querySelector('.type-nostr_event [data-k="relays"]');
+    const ev = node.querySelector('.type-nostr_event [data-k="event_json"]');
+    if (!input || input.value.trim() !== '' || ev.value.trim() !== '') return;
+    let list = $('relays').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (list.length === 0) list = hostRelays || [];
+    input.value = list.join(', ');
+  }
+
+  const EV_MISMATCH = "Your extension's active key is not the npub you signed in with. Switch accounts in the extension and sign again. Nothing was stored.";
+  const EV_KINDS = [1, 30023];
+
+  function initEventWizard(node, cfg) {
+    const box = node.querySelector('.type-nostr_event');
+    const q = s => box.querySelector(s);
+    const ta = q('[data-k="event_json"]');
+    const form = q('.ev-form'), signed = q('.ev-signed'), jsonLabel = q('.ev-json');
+    const msg = q('.ev-msg'), kindSel = q('.ev-kind');
+    const cancel = q('.ev-cancel'), pasteToggle = q('.ev-paste-toggle'), pasteHint = q('.ev-paste-hint');
+    let current = null; // parsed signed event, when the textarea holds one
+
+    function say(text) { msg.className = 'ev-msg msg ' + (text ? 'err' : ''); msg.textContent = text || ''; }
+    function parse() {
+      try {
+        const o = JSON.parse(ta.value);
+        return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;
+      } catch (e) { return null; }
+    }
+    function show(mode) {
+      form.hidden = mode !== 'form';
+      signed.hidden = mode !== 'signed';
+      jsonLabel.hidden = mode === 'form';
+      pasteHint.hidden = mode !== 'paste';
+      ta.readOnly = mode !== 'paste';
+      pasteToggle.textContent = mode === 'paste' ? 'Use the signing form' : 'Paste signed JSON instead';
+      pasteToggle.dataset.mode = mode;
+      say('');
+    }
+    function showKind() { q('.ev-30023').hidden = kindSel.value !== '30023'; }
+    function renderSigned() {
+      const ev = current;
+      const known = EV_KINDS.indexOf(ev.kind) >= 0;
+      const text = String(ev.content == null ? '' : ev.content);
+      q('.ev-summary').textContent = known
+        ? 'Kind ' + ev.kind + ', ' + text.slice(0, 80)
+        : 'Kind ' + ev.kind + ' (pasted)';
+      const signedAt = new Date(Number(ev.created_at) * 1000);
+      q('.ev-date').textContent = isFinite(signedAt.getTime())
+        ? 'Signed on ' + signedAt.toISOString().slice(0, 10) + '. It will appear dated then, not when the switch fires.'
+        : '';
+      q('.ev-foreign').hidden = ev.pubkey === subjectHex;
+      q('.ev-resign').hidden = !known;
+      show('signed');
+    }
+    function startState() {
+      if (ta.value.trim() === '') { current = null; show('form'); return; }
+      const o = parse();
+      if (o && o.id && o.pubkey && o.sig && typeof o.created_at === 'number') { current = o; renderSigned(); }
+      else { current = null; show('paste'); }
+    }
+    function fillForm(ev) {
+      kindSel.value = String(ev.kind);
+      let tags = Array.isArray(ev.tags) ? ev.tags.slice() : [];
+      let d = '', title = '';
+      if (ev.kind === 30023) {
+        const di = tags.findIndex(t => t[0] === 'd'); if (di >= 0) { d = String(tags[di][1] || ''); tags.splice(di, 1); }
+        const ti = tags.findIndex(t => t[0] === 'title'); if (ti >= 0) { title = String(tags[ti][1] || ''); tags.splice(ti, 1); }
+      }
+      q('.ev-d').value = d;
+      q('.ev-title').value = title;
+      q('.ev-content').value = ev.content == null ? '' : String(ev.content);
+      q('.ev-tags').value = tags.length ? JSON.stringify(tags) : '';
+      showKind();
+    }
+
+    kindSel.addEventListener('change', showKind);
+    q('.ev-sign').addEventListener('click', async () => {
+      say('');
+      if (!window.nostr) { say('No Nostr extension detected in this browser.'); return; }
+      const kind = parseInt(kindSel.value, 10);
+      const content = q('.ev-content').value;
+      const d = q('.ev-d').value.trim();
+      const title = q('.ev-title').value.trim();
+      if (content.trim() === '') { say('Content is empty.'); return; }
+      if (kind === 30023 && d === '') { say('Identifier is required for kind 30023.'); return; }
+      let extra = [];
+      const rawTags = q('.ev-tags').value.trim();
+      if (rawTags !== '') {
+        try { extra = JSON.parse(rawTags); } catch (e) { extra = null; }
+        if (!Array.isArray(extra) || !extra.every(t => Array.isArray(t) && t.every(x => typeof x === 'string'))) {
+          say('Extra tags must be a JSON array of arrays.'); return;
+        }
+      }
+      try {
+        const pk = await window.nostr.getPublicKey();
+        if (pk !== subjectHex) { say(EV_MISMATCH); return; }
+        let tags = [];
+        if (kind === 30023) {
+          tags.push(['d', d]);
+          if (title !== '') tags.push(['title', title]);
+        }
+        tags = tags.concat(extra);
+        const ev = await window.nostr.signEvent({kind: kind, created_at: Math.floor(Date.now() / 1000), tags: tags, content: content});
+        if (!ev || ev.pubkey !== subjectHex) { say(EV_MISMATCH); return; }
+        if (ev.kind !== kind) { say('The extension returned a different event than requested.'); return; }
+        ta.value = JSON.stringify(ev);
+        current = ev;
+        renderSigned();
+      } catch (e) {
+        say(String((e && e.message) || e));
+      }
+    });
+    q('.ev-resign').addEventListener('click', () => {
+      if (current) fillForm(current);
+      show('form');
+      cancel.hidden = false;
+    });
+    cancel.addEventListener('click', () => { cancel.hidden = true; startState(); });
+    pasteToggle.addEventListener('click', () => {
+      cancel.hidden = true;
+      if (pasteToggle.dataset.mode === 'paste') startState();
+      else show('paste');
+    });
+
+    showKind();
+    cancel.hidden = true;
+    startState();
   }
 
   function renumber() {
@@ -1539,6 +1737,8 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
     node.querySelectorAll('.type-fields').forEach(f => {
       f.style.display = f.classList.contains('type-' + t) ? 'block' : 'none';
     });
+    const tb = node.querySelector('.action-test');
+    if (tb && tb.dataset.label) tb.textContent = t === 'nostr_event' ? 'Check event' : tb.dataset.label;
   }
 
   function collectOne(node) {
@@ -1580,8 +1780,8 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
     webhook: c => 'Send a real ' + (c.method || 'POST') + ' request to ' + (c.url || 'the configured URL') + ' now? The receiver cannot tell it from a real trigger.',
     nostr_note: c => 'Publish this note publicly from your watcher key now? It goes to relays as written and cannot be recalled.',
     nostr_dm: c => 'Send this encrypted DM to ' + (c.to_npub || 'the configured recipient') + ' now? They get the real message, sent from your watcher key.',
-    // #31 replaces this entry
-    nostr_event: c => 'Publish this pre-signed event to its relays now? It goes out under the key that signed it and cannot be recalled.',
+    // nostr_event's test is a dry run (Check event): nothing is published, so no confirm.
+    nostr_event: () => '',
   };
 
   function testConfirmFor(type, cfg) {
@@ -1601,7 +1801,7 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
     msg.textContent = '';
     btn.disabled = true;
     const prev = btn.textContent;
-    btn.textContent = 'Sending…';
+    btn.textContent = payload.type === 'nostr_event' ? 'Checking…' : 'Sending…';
     try {
       const r = await fetch('/admin/config/test-action', {
         method: 'POST',
@@ -1636,14 +1836,14 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
       case 'webhook': return 'Webhook responded OK.';
       case 'nostr_note': return 'Published test note to configured relays.';
       case 'nostr_dm': return 'Encrypted DM published to configured relays.';
-      case 'nostr_event': return 'Published pre-signed event.';
+      case 'nostr_event': return 'Valid, not published';
       default: return 'Action fired.';
     }
   }
 
   hydrate(initial || {});
 
-  $('add-action').addEventListener('click', () => { addAction({type:'email', config:{}}); });
+  $('add-action').addEventListener('click', () => { addAction({type:'email', config:{}}, true); });
   $('relays-defaults').addEventListener('click', () => {
     $('relays').value = (hostRelays || []).join('\n');
   });
