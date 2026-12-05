@@ -1643,7 +1643,10 @@ var adminConfigTemplate = template.Must(template.New("adminConfig").Parse(`<!DOC
       q('.ev-summary').textContent = known
         ? 'Kind ' + ev.kind + ', ' + text.slice(0, 80)
         : 'Kind ' + ev.kind + ' (pasted)';
-      q('.ev-date').textContent = 'Signed on ' + new Date(ev.created_at * 1000).toISOString().slice(0, 10) + '. It will appear dated then, not when the switch fires.';
+      const signedAt = new Date(Number(ev.created_at) * 1000);
+      q('.ev-date').textContent = isFinite(signedAt.getTime())
+        ? 'Signed on ' + signedAt.toISOString().slice(0, 10) + '. It will appear dated then, not when the switch fires.'
+        : '';
       q('.ev-foreign').hidden = ev.pubkey === subjectHex;
       q('.ev-resign').hidden = !known;
       show('signed');

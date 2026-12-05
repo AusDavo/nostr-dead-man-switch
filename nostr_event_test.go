@@ -178,6 +178,9 @@ func TestAdminConfigPost_UnchangedStaleEventSaves(t *testing.T) {
 	if code != 303 {
 		t.Fatalf("code=%d body=%s", code, body)
 	}
+	if got := fx.watcher.Config().SilenceThreshold.Duration; got != 72*time.Hour {
+		t.Fatalf("config not stored: silence threshold %v, want 72h", got)
+	}
 }
 
 func TestAdminConfigPost_StaleEventSurvivesReorder(t *testing.T) {
