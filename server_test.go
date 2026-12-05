@@ -825,7 +825,10 @@ func TestFederationModeNoWatchersRendersEmpty(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET / status = %d, want 200", resp.StatusCode)
 	}
-	if !strings.Contains(string(body), "No watchers") {
-		t.Fatalf("empty state page missing 'No watchers' hint")
+	if !strings.Contains(string(body), "No one is enrolled yet") {
+		t.Fatalf("empty state page missing enrollment heading")
+	}
+	if strings.Contains(string(body), "No watchers running") {
+		t.Fatalf("empty state page still has the old copy")
 	}
 }

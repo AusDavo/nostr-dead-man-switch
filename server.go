@@ -561,6 +561,7 @@ type federationStatusData struct {
 	Warning   int
 	Triggered int
 	LoggedIn  bool
+	Enrolled  int // whitelist entries; only read by the template when Total == 0
 }
 
 const adminConfigMaxBytes = 64 * 1024
@@ -664,6 +665,9 @@ func (d *DeadManSwitch) handleStatusFederation(w http.ResponseWriter, r *http.Re
 			default:
 				data.Armed++
 			}
+		}
+		if wl := d.registry.Whitelist(); wl != nil {
+			data.Enrolled = len(wl.List())
 		}
 	}
 	if d.sessions != nil && d.sessions.pubkeyFromRequest(r) != "" {
@@ -912,25 +916,66 @@ var federationStatusTemplate = template.Must(template.New("federationStatus").Pa
   .stat.armed .stat-value { color: var(--green); }
   .stat.warning .stat-value { color: var(--yellow); }
   .stat.triggered .stat-value { color: var(--red); }
-  .empty { color: var(--ink-muted); font-style: italic; text-align: center; padding: 0.5rem 0; }
+  .sheet-section { padding: 1.4rem 0; border-bottom: 1px solid var(--rule); }
+  .sheet-section:first-of-type { padding-top: 0; }
+  .sheet-section p, .sheet-section li { font-size: 0.95rem; }
+  .sheet-section p + p { margin-top: 0.6rem; }
+  .sheet-section p.lede { font-family: var(--font-serif); font-size: var(--text-xl); line-height: 1.25; margin-bottom: 0.6rem; }
+  .steps { padding-left: 1.3rem; }
+  .steps li { margin-top: 0.55rem; }
+  .steps li:first-child { margin-top: 0; }
+  .muted { color: var(--ink-muted); }
+  code { font-size: 0.82rem; overflow-wrap: anywhere; }
+  .sheet-section code.cmd + p { margin-top: 0.9rem; }
+  code.cmd { display: block; margin-top: 0.4rem; padding: 0.5rem 0.65rem; background: var(--paper-2); border: 1px solid var(--rule); border-radius: 3px; white-space: nowrap; overflow-x: auto; }
 </style>
 </head>
 <body>
 <div class="container">
   <h1>Dead Man's Switch</h1>
+  {{if .Total}}
   <div class="card">
     <div class="card-title">Watchers</div>
-    {{if .Total}}
     <div class="stat-grid">
       <div class="stat"><div class="stat-label">Total</div><div class="stat-value">{{.Total}}</div></div>
       <div class="stat armed"><div class="stat-label">Armed</div><div class="stat-value">{{.Armed}}</div></div>
       <div class="stat warning"><div class="stat-label">Warning</div><div class="stat-value">{{.Warning}}</div></div>
       <div class="stat triggered"><div class="stat-label">Triggered</div><div class="stat-value">{{.Triggered}}</div></div>
     </div>
-    {{else}}
-    <div class="empty">No watchers running.</div>
-    {{end}}
   </div>
+  {{else if .Enrolled}}
+  <section class="sheet-section">
+    <h2>Watchers</h2>
+    <p class="lede">{{.Enrolled}} enrolled, none have set up a watcher yet.</p>
+    <p>If you are enrolled, sign in and set up your watcher at <a href="/admin/watcher">/admin/watcher</a>.</p>
+  </section>
+  {{else}}
+  <section class="sheet-section">
+    <h2>Enrollment</h2>
+    <p class="lede">No one is enrolled yet.</p>
+    <p>This host watches the Nostr activity of each enrolled npub and runs that person's actions if they go silent. Nothing is watched until someone is enrolled.</p>
+  </section>
+  <section class="sheet-section">
+    <h2>Set an admin</h2>
+    <ol class="steps">
+      <li>Set <code>admin_npub</code> in <code>config.yaml</code> to your npub.</li>
+      <li>Restart the service. That npub is enrolled at start.</li>
+      <li><a href="/login">Sign in</a> with it and manage access from <a href="/admin/roster">/admin/roster</a>.</li>
+    </ol>
+  </section>
+  <section class="sheet-section">
+    <h2>Other ways</h2>
+    <p><strong>Invite codes.</strong> List codes under <code>invite_codes</code> in <code>config.yaml</code>, or mint one, then restart. A person redeems a code after signing in.</p>
+    <code class="cmd">nostr-deadman --generate-invite</code>
+    <p><strong>Command line.</strong> Add an npub directly, then restart.</p>
+    <code class="cmd">nostr-deadman --grant-free npub1...</code>
+    <p class="muted">Running in Docker? The <a href="https://github.com/AusDavo/nostr-dead-man-switch#federation-v1">README</a> has the docker compose exec form.</p>
+  </section>
+  <section class="sheet-section">
+    <h2>After that</h2>
+    <p>Each enrolled person signs in, sets up a watcher at <a href="/admin/watcher">/admin/watcher</a>, and this page shows the counts.</p>
+  </section>
+  {{end}}
   <div class="footer">
     Running since {{.StartedAt}}<br>
     <a href="/health">/health</a> · {{if .LoggedIn}}<a href="/admin">admin</a>{{else}}<a href="/login">sign in</a>{{end}}
